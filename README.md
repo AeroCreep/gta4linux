@@ -3,31 +3,48 @@
 postmarketOS packages for gta4l, one folder per package (the same layout as
 [LinuxForGta4l/postmarketos-packages-gta4l](https://github.com/LinuxForGta4l/postmarketos-packages-gta4l)).
 
+This fork adds the Himax HX83102E touchscreen fix (`himax_hx83102e_spi`
+autoload + calibration rule), zram swap enabled by default, and ships two
+prebuilt images: one with **KDE Plasma Desktop** and one with **Phosh** for the
+3 GB tablet.
+
 ## Install the prebuilt image
 
-The [Releases](https://github.com/limonabisi/pmaports-gta4l/releases) page has a
-ready postmarketOS (Plasma) image for the SM-T500 (Wi-Fi): `gta4l-pmos.tar.xz`
-holds the whole system, U-Boot with the kernel, initramfs and device tree
-(`boot`), `dtbo`, and postmarketOS on `userdata`. The `cache` partition is not
-used.
+The [Releases](https://github.com/AeroCreep/gta4linux/releases) page has two
+ready postmarketOS/Nura images for the SM-T500 (Wi-Fi):
+
+| Release | Desktop | File |
+|---|---|---|
+| `v1.1-plasma` | KDE Plasma Desktop | `gta4l-pmos-plasma.tar.xz` |
+| `v1.1-phosh` | Phosh (lightweight, mobile-friendly; tuned for 3 GB RAM) | `gta4l-pmos-phosh.tar.xz` |
+
+Both images contain the Himax HX83102E touchscreen fix and zram swap (150% of
+RAM). The Phosh image also has KDE Plasma and its bundled apps removed, the
+Avahi and fwupd services masked, and GNOME Console installed as the terminal.
+Verify the download against the `SHA256SUMS` file attached to the release.
+
+Each archive holds the whole system: U-Boot with the kernel, initramfs and
+device tree (`boot`), `dtbo`, and postmarketOS on `userdata`. The `cache`
+partition is not used.
 
 **This erases everything on the tablet.** You need an unlocked bootloader:
 Settings → Developer options → OEM unlocking, then in Download mode hold
 Volume Up to unlock.
 
-1. Download `gta4l-pmos.tar.xz` and unpack it into `gta4l-pmos.tar`
-   (7-Zip on Windows, `xz -dk gta4l-pmos.tar.xz` on Linux).
+1. Download `gta4l-pmos-plasma.tar.xz` or `gta4l-pmos-phosh.tar.xz` and unpack
+   it into a `.tar` file (7-Zip on Windows, `xz -dk gta4l-pmos-phosh.tar.xz`
+   on Linux).
 2. Power the tablet off, hold Volume Up + Volume Down and plug in the USB
    cable: Download mode.
-3. In Odin, put `gta4l-pmos.tar` in **AP** and press Start.
+3. In Odin, put the `.tar` file in **AP** and press Start.
 4. The first boot takes a few minutes while the root filesystem grows to fill
    `userdata`.
 
 Log in as **`user`**, password **`147147`**.
 
-> ⚠️ SSH is **on** in this image, and `147147` is public: anyone on the same
+> ⚠️ SSH is **on** in these images, and `147147` is public: anyone on the same
 > network can log in until you change it. Change the password first thing:
-> open Konsole and run `passwd`.
+> open a terminal (Konsole on Plasma, Console on Phosh) and run `passwd`.
 
 Over the USB cable the tablet is `user@172.16.42.1`.
 
@@ -40,7 +57,7 @@ Copy the package folders into `device/testing/` of your pmaports checkout
 (`pmbootstrap config aports` shows where it is), then:
 
 ```sh
-pmbootstrap init        # vendor: samsung, device: gta4l, UI: plasma-desktop
+pmbootstrap init        # vendor: samsung, device: gta4l, UI: plasma-desktop or phosh
 pmbootstrap install
 pmbootstrap export      # boot.img and the rootfs image
 ```
@@ -61,7 +78,7 @@ The `cache` partition is not needed: remove the `/boot` line from
 | Package | What it is |
 |---|---|
 | `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 11 patches, one per driver and one for the DTS. The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
-| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (read with mtools, never mounted), speaker tuning import, ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, battery count kept across reboots; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB journal, Wi-Fi power saving off, weekly TRIM). |
+| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (read with mtools, never mounted), speaker tuning import, ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, battery count kept across reboots, Himax HX83102E autoload (`gta4l-touch-modules.conf`) and calibration rule, zram swap at 150% of RAM; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB journal, Wi-Fi power saving off, weekly TRIM). |
 | `device-samsung-gta4l-sensors` | Accelerometer, light sensor and compass through the ADSP (hexagonrpcd + libssc + iio-sensor-proxy). |
 | `hexagonrpcd-gta4l` | hexagonrpcd with one patch: it also serves `sns_reg_version` next to the sensor registry. |
 | `firmware-samsung-gta4l` | Firmware packages. |
@@ -86,7 +103,7 @@ hand: one image works on every variant.
 | `ft8201ab_lide_hsd_video` | FocalTech FT8201 | `focal_ts_fw_lide_hsd.bin` |
 | `ft8201ab_tianma_tianma_video` | FocalTech FT8201 | `focal_ts_fw_tianma_tianma.bin` |
 | `hx83102_inx_fhd_video` | Himax HX83102 | `Himax_firmware_inx_fhd.bin` |
-| `hx83102e_inx_fhd_video` | Himax HX83102E | `Himax_firmware_inx_fhd.bin` |
+| `hx83102e_inx_fhd_video` ✅ tested | Himax HX83102E | `Himax_firmware_inx_fhd.bin` |
 | `hx83102e_txd_inx_video` | Himax HX83102E | `Himax_firmware_txd_inx.bin` |
 | `hx83102e_hlt_auo_video` | Himax HX83102E | `Himax_firmware_hlt_auo.bin` |
 | `hx83102e_txd_auo_video` | Himax HX83102E | `Himax_firmware_txd_auo.bin` |
@@ -95,21 +112,29 @@ hand: one image works on every variant.
 | `hx83102e_tianma_tianma_al_video` | Himax HX83102E | `Himax_firmware_tianma_tianma.bin` |
 | `hx83102e_djn_jdi_video` | Himax HX83102E | `Himax_firmware_djn_jdi.bin` |
 
-The touch firmware of every variant is in `firmware-samsung-gta4l-touch`. Only
-the NT36523 lide-hsd panel has been tested so far; if your tablet has another
-one, `dmesg | grep -i -E "panel|touch"` shows which, and a report is welcome.
-To force a panel (for testing), the touch drivers take `panel=<name>` as a
-module parameter.
+The touch firmware of every variant is in `firmware-samsung-gta4l-touch`. The
+NT36523 lide-hsd and Himax HX83102E inx-fhd panels have been tested so far; if
+your tablet has another one, `dmesg | grep -i -E "panel|touch"` shows which,
+and a report is welcome. The SPI node's modalias is `spi:nt36523-spi` (Novatek
+is first in the compatible list), so the device package loads
+`himax_hx83102e_spi` at boot and applies the same calibration matrix to the
+Himax touchscreen. The FocalTech and Himax touch drivers take `panel=<name>` as
+a module parameter; the Novatek driver selects its firmware from the boot args
+only.
 
 ## Status
 
-Working: display, touch (NT36523 lide-hsd), Wi-Fi, Bluetooth, speakers,
-microphone, headset jack switching, GPU (Adreno 610, Turnip), battery,
-charging (the PMI632 charger watchdog is kept by the kernel), offline
-charging (in U-Boot, with the percentage), Bluetooth RFCOMM/BNEP, sleep
-(s2idle), accelerometer/light/compass, Venus video decoding (1080p H.264
-about 57-97 fps, HEVC about 64 fps, the same frames as software decoding),
-USB OTG at 1.5 A, Ethernet over USB, U-Boot.
+Working: display, touch (NT36523 lide-hsd and Himax HX83102E inx-fhd), Wi-Fi,
+Bluetooth, speakers, microphone, headset jack switching, GPU (Adreno 610,
+Turnip), battery, charging (the PMI632 charger watchdog is kept by the kernel),
+offline charging (in U-Boot, with the percentage), Bluetooth RFCOMM/BNEP, sleep
+(s2idle), accelerometer/light/compass, zram swap (150% of RAM), Venus video
+decoding (1080p H.264 about 57-97 fps, HEVC about 64 fps, the same frames as
+software decoding), USB OTG at 1.5 A, Ethernet over USB, U-Boot.
+
+Both KDE Plasma Desktop and Phosh images are provided. The Phosh image is
+switched from `plasmalogin` to `greetd` + `greetd-phrog`, has the KDE apps
+removed, Avahi and fwupd services masked and GNOME Console installed.
 
 Known problems:
 - Venus encoding and VP9 decoding are off: the Samsung firmware (6.0.49) predates the fixes of 6.0.55. H.264 and HEVC decoding work.
@@ -128,9 +153,10 @@ Known problems:
 |---|:---:|---|
 | Boot (U-Boot + kernel 7.2) | ✅ | Menu: Boot Linux, fastboot, recovery, reboot, power off |
 | Display | ✅ | 1200x2000, brightness control |
-| Touchscreen | ✅ | NT36523 (lide-hsd) tested; firmware of every panel variant included |
+| Touchscreen | ✅ | NT36523 (lide-hsd) and Himax HX83102E (inx-fhd) tested; firmware of every panel variant included |
 | GPU acceleration | ✅ | Adreno 610: freedreno (OpenGL ES 3.2 / GL 4.6), Turnip (Vulkan) |
-| Plasma (Wayland) | ✅ | On-screen keyboard: plasma-keyboard |
+| Plasma (Wayland) | ✅ | On-screen keyboard: plasma-keyboard; `v1.1-plasma` image |
+| Phosh (Wayland) | ✅ | On-screen keyboard: phosh-osk-stevia; `v1.1-phosh` image |
 | Wi-Fi | ✅ | WCN3990, power saving off |
 | Bluetooth | ✅ | RFCOMM and BNEP built |
 | Speakers | ✅ | FS18xx amplifiers |
@@ -144,6 +170,7 @@ Known problems:
 | Charging | ✅ | Charger watchdog kept by the kernel |
 | Offline charging | ✅ | In U-Boot, with the percentage |
 | Suspend (s2idle) | ✅ | Sensor services stopped around sleep |
+| zram swap | ✅ | 150% of RAM, zstd |
 | USB networking | ✅ | Tablet at `172.16.42.1` |
 | USB OTG (host) | ✅ | 1.5 A; keyboard, mouse, storage, Ethernet |
 | USB OTG while charging | ❌ | No USB PD on the PMI632 |
