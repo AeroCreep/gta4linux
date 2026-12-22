@@ -62,7 +62,7 @@ diff --git a/arch/arm/mach-snapdragon/board.c b/arch/arm/mach-snapdragon/board.c
 index ccb57e4a..cc2b472f 100644
 --- a/arch/arm/mach-snapdragon/board.c
 +++ b/arch/arm/mach-snapdragon/board.c
-@@ -201,6 +201,110 @@ static void qcom_psci_fixup(void *fdt)
+@@ -201,6 +201,112 @@ static void qcom_psci_fixup(void *fdt)
  		log_err("Failed to delete /psci node: %d\n", ret);
  }
  
@@ -161,8 +161,10 @@ index ccb57e4a..cc2b472f 100644
 +	char mode[32];
 +	size_t n;
 +
-+	if (!m)
++	if (!m) {
++		env_set("prevbl_mode", "");
 +		return;
++	}
 +	m += strlen("androidboot.mode=");
 +	n = min(strcspn(m, " "), sizeof(mode) - 1);
 +	memcpy(mode, m, n);
@@ -358,8 +360,8 @@ index 00000000..a00674ea
 +
 +	switch (status & CHGR_STATUS_MASK) {
 +	case CHGR_STATUS_TERMINATE:
-+	case CHGR_STATUS_INHIBIT:
 +		return CHG_FULL;
++	case CHGR_STATUS_INHIBIT:
 +	case CHGR_STATUS_DISABLED:
 +		return CHG_STOPPED;
 +	default:

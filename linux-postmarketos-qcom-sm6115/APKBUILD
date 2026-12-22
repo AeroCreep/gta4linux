@@ -1,11 +1,11 @@
 # Maintainer: limonabisi <herkesanlamaz46@gmail.com>
 # Kernel for the Samsung Galaxy Tab A7 10.4 2020 (gta4l), SM6115.
-# Base: LinuxForGta4l/linux gta4l-7.2. The patches are the gta4l work, one per
-# driver and one for the DTS; the same series is the gta4l-7.2-clean branch of
-# https://github.com/limonabisi/linux-gta4l.
+# Base: LinuxForGta4l/linux gta4l-7.2. The patches are the gta4l work (drivers,
+# power/display fixes and the DTS); the same series is the gta4l-7.2-clean branch
+# of https://github.com/limonabisi/linux-gta4l.
 pkgname=linux-postmarketos-qcom-sm6115
 pkgver=7.2.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Mainline kernel fork for the Samsung Galaxy Tab A7 10.4 2020 (SM6115)"
 arch="aarch64"
 _carch="arm64"
@@ -44,6 +44,7 @@ source="
 	0009-arm64-dts-qcom-sm6115-samsung-gta4l-bring-up-the-tab.patch
 	0010-power-supply-qcom_qg-pull-a-drifted-count-back-to-th.patch
 	0011-media-venus-leave-the-encoder-and-VP9-off-on-AR50_LI.patch
+	0012-power-supply-qcom_qg-fix-drift-sleep-gaps-and-restore.patch
 	"
 builddir="$srcdir/linux-$_commit"
 
@@ -88,7 +89,8 @@ f8a7db2e7d6ca6cfafbd7164f1073aca292462e1eeb93f7644caa011fe4bc6656be6268bc2ca5dbc
 81dc2885af64caef372f3530ecc3f45270a7ee0212b92028d3674842a9112822b2f820ab5217b9b65bb4ecba7bbfd8288e5c64f3a1852c80d8626deae58044a1  0006-drm-panel-add-the-Samsung-Galaxy-Tab-A7-gta4l-panels.patch
 ffdcf6f55392cb297cfe2de74eff73e772efccd2f0b5d842740991d243fb004cd88e1e1e61334ab641d8e8345d231853980299c1d464325814eb79b0afdf7381  0007-Input-add-Novatek-NT36523-FocalTech-FT8201-and-Himax.patch
 8117932c732fac741ab87a6f95d113c9b24f5979ccfa2e08c0de40fe2fd34c701ef22adcfd30e46df30597e1d8a00db1efd92313c35608aaddb29ad6f73a46a3  0008-ASoC-codecs-add-FourSemi-FS18xx-speaker-amplifiers.patch
-769217478ff4885f6aca610fd78ef246aa783577bd7a17c4acf50dd79e527d65d3f3f39c1cb3926024ba46199186adc2cdc3870112f18587585ea33fa7f386d0  0009-arm64-dts-qcom-sm6115-samsung-gta4l-bring-up-the-tab.patch
+0f06a1d11cb1bdfcd3275a3bde6991cfc12337bbc2c623916a3bce3d2b263c676bf4e2739e192516bbd9ca2fae56178123b1db53de7767e58317c73135c40c6c  0009-arm64-dts-qcom-sm6115-samsung-gta4l-bring-up-the-tab.patch
 cebd1c81bfa82848eadb084677d84dc2627c2c44ec83c9ea2ee046889cbef912d46ff141e757abdf93fa5451eeba16126b83fdf5af81fb3336cf1852ab66c746  0010-power-supply-qcom_qg-pull-a-drifted-count-back-to-th.patch
 5ab19a5aa22fb2dbe26ed0a977f6c27e544b7137cb11173c40fa92512d1ed6dcc3015e16b32800b59cc9c0355efa6a347ac4491fe3108c4d5cc43083aadfe361  0011-media-venus-leave-the-encoder-and-VP9-off-on-AR50_LI.patch
+24b78f15167db287b863028d4edd8089c9493353c7824500ace032833d22f9716758e8f569b4a876ac347b91ccc774d5385417e83683305a19d6ebf244226a8b  0012-power-supply-qcom_qg-fix-drift-sleep-gaps-and-restore.patch
 "

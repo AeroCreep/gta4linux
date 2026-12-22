@@ -1,0 +1,214 @@
+From 26ddfc7a32a4041729c66fa6d3927279f194c02f Mon Sep 17 00:00:00 2001
+From: Shivesh <chanelshivesh@gmail.com>
+Date: Tue, 22 Dec 2026 20:39:38 +0530
+Subject: [PATCH] power: supply: qcom_qg: fix drift, sleep gaps and restore
+ validation
+
+Three problems made the reported charge drift from the battery:
+
+- A gap longer than a sample (suspend or a long stall) that was not a
+  rested battery was integrated using the current seen on waking for the
+  whole gap, adding or removing charge that was never measured. Now the
+  count is no longer trusted after such a gap; the settle path pulls it
+  towards the resting voltage at low load and no capacity is learned
+  from that cycle.
+- The drift correction only ran above 1 A of load, stopped at 5% and
+  was cancelled by any sample above that load, leaving 5-25% errors
+  uncorrected forever. Use the 300 mA settle ceiling, trigger at 8%,
+  stop at 2%, and keep the resync latched while skipping high-load
+  steps. It is still disabled while charging.
+- A charge_now written back from an earlier shutdown was trusted
+  unconditionally and marked anchored. Validate it against the OCV
+  estimate (within 10% is trusted, otherwise the voltage value is used).
+- Capacity learning accepted 50-110% of the design capacity even from
+  a count that passed through an unmeasured gap. Learn only from an
+  untainted cycle within 60-105% of design, and apply the same 60-105%
+  range to restored and written capacity.
+
+Also initialize design_uah/full_uah before the power supply is
+registered so the early properties never divide by zero.
+---
+ drivers/power/supply/qcom_qg.c | 77 +++++++++++++++++++++++++---------
+ 1 file changed, 57 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_qg.c b/drivers/power/supply/qcom_qg.c
+index bda53d1..823abd4 100644
+--- a/drivers/power/supply/qcom_qg.c
++++ b/drivers/power/supply/qcom_qg.c
+@@ -99,14 +99,19 @@
+ #define QG_EMPTY_ABOVE_VMIN_UV		100000
+ /*
+  * Even an anchored count can be wrong: a value saved at an earlier clean
+- * shutdown is written back after a crash or a forced reboot. When the
+- * voltage estimate disagrees by more than QG_DRIFT_PCT on battery, at a load
+- * the estimate holds for, pull the count back until they agree within
+- * QG_DRIFT_DONE_PCT.
++ * shutdown is written back after a crash or a forced reboot, and the count
++ * can drift over long sleeps. When the voltage estimate disagrees by more
++ * than QG_DRIFT_PCT on battery at a load the estimate holds for, pull the
++ * count back until they agree within QG_DRIFT_DONE_PCT. A saved count that
++ * disagrees by more than QG_RESTORE_PCT is not trusted.
+  */
+-#define QG_DRIFT_UA			1000000
+-#define QG_DRIFT_PCT			25
+-#define QG_DRIFT_DONE_PCT		5
++#define QG_DRIFT_UA			300000
++#define QG_DRIFT_PCT			8
++#define QG_DRIFT_DONE_PCT		2
++#define QG_RESTORE_PCT			10
++/* Learned and restored capacities must stay plausible for the cell */
++#define QG_CAP_MIN_PCT			60
++#define QG_CAP_MAX_PCT			105
+ 
+ struct qcom_qg {
+ 	struct device *dev;
+@@ -145,6 +150,8 @@ struct qcom_qg {
+ 	bool empty_seen;
+ 	/* The count drifted away from the voltage and is being pulled back */
+ 	bool resyncing;
++	/* The count passed through a gap it did not measure */
++	bool count_tainted;
+ 	s64 charge_uah;
+ 	s64 full_uah;
+ 	s64 design_uah;
+@@ -357,10 +364,17 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 			qg->charge_uah = div_s64((s64)qcom_qg_ocv_to_soc(qg, ocv) *
+ 						 qg->full_uah, 100);
+ 			qg->anchored = true;
++			qg->count_tainted = false;
+ 		} else {
+-			/* Short sleep: count it at the current seen on waking */
+-			qg->charge_uah += div_s64((s64)min(ibat, 0) * gap_ms,
+-						  3600 * 1000);
++			/*
++			 * The samples missed this gap (suspend or a long stall)
++			 * and the current seen now says nothing about it. Do not
++			 * guess: stop trusting the count; the settle path pulls
++			 * it to the resting voltage once the load drops, and no
++			 * capacity is learned from this cycle.
++			 */
++			qg->anchored = false;
++			qg->count_tainted = true;
+ 		}
+ 	}
+ 	qg->last_sample = now;
+@@ -371,7 +385,9 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 		qg->charge_uah += div_s64(target - qg->charge_uah, QG_SETTLE_DIV);
+ 	}
+ 
+-	if (qg->anchored && usb <= 0 && abs(ibat) < QG_DRIFT_UA) {
++	if (usb > 0 || !qg->anchored) {
++		qg->resyncing = false;
++	} else {
+ 		int vsoc = qcom_qg_ocv_to_soc(qg, ocv);
+ 		int csoc = div_s64(clamp_t(s64, qg->charge_uah, 0, qg->full_uah) * 100,
+ 				   qg->full_uah);
+@@ -382,15 +398,14 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 				 csoc, vsoc);
+ 			qg->resyncing = true;
+ 		}
+-		if (qg->resyncing) {
++		/* Skip a step at high load, but keep the resync latched */
++		if (qg->resyncing && abs(ibat) < QG_DRIFT_UA) {
+ 			s64 target = div_s64((s64)vsoc * qg->full_uah, 100);
+ 
+ 			qg->charge_uah += div_s64(target - qg->charge_uah, QG_SETTLE_DIV);
+ 			if (diff <= QG_DRIFT_DONE_PCT)
+ 				qg->resyncing = false;
+ 		}
+-	} else {
+-		qg->resyncing = false;
+ 	}
+ 
+ 	if (terminated) {
+@@ -398,8 +413,9 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 		if (qg->empty_seen) {
+ 			s64 learned = qg->charge_uah;
+ 
+-			if (learned > qg->design_uah / 2 &&
+-			    learned < qg->design_uah + qg->design_uah / 10)
++			if (!qg->count_tainted &&
++			    learned > qg->design_uah * QG_CAP_MIN_PCT / 100 &&
++			    learned < qg->design_uah * QG_CAP_MAX_PCT / 100)
+ 				qg->full_uah = learned;
+ 			qg->empty_seen = false;
+ 		}
+@@ -407,6 +423,7 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 		qg->full_latched = true;
+ 		qg->full_seen = true;
+ 		qg->anchored = true;
++		qg->count_tainted = false;
+ 	} else if (usb <= 0 || ibat < -QG_CHARGING_UA) {
+ 		/* Unplugged, or the load is bigger than the charger */
+ 		qg->full_latched = false;
+@@ -417,14 +434,16 @@ static void qcom_qg_update(struct qcom_qg *qg)
+ 		if (qg->full_seen) {
+ 			s64 learned = qg->full_uah - qg->charge_uah;
+ 
+-			if (learned > qg->design_uah / 2 &&
+-			    learned < qg->design_uah + qg->design_uah / 10)
++			if (!qg->count_tainted &&
++			    learned > qg->design_uah * QG_CAP_MIN_PCT / 100 &&
++			    learned < qg->design_uah * QG_CAP_MAX_PCT / 100)
+ 				qg->full_uah = learned;
+ 			qg->full_seen = false;
+ 		}
+ 		qg->charge_uah = 0;
+ 		qg->empty_seen = true;
+ 		qg->anchored = true;
++		qg->count_tainted = false;
+ 	}
+ 
+ 	/*
+@@ -587,7 +606,8 @@ static int qcom_qg_set_property(struct power_supply *psy,
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CHARGE_FULL:
+-		if (v <= qg->design_uah / 2 || v >= qg->design_uah + qg->design_uah / 10)
++		if (v <= qg->design_uah * QG_CAP_MIN_PCT / 100 ||
++		    v >= qg->design_uah * QG_CAP_MAX_PCT / 100)
+ 			return -ERANGE;
+ 		scoped_guard(mutex, &qg->lock) {
+ 			/* Keep the level, change what it is a level of */
+@@ -596,13 +616,26 @@ static int qcom_qg_set_property(struct power_supply *psy,
+ 		}
+ 		break;
+ 	case POWER_SUPPLY_PROP_CHARGE_NOW:
+-		/* The count saved at shutdown: continue from it */
++		/* The count saved at shutdown: continue from it if it is sane */
+ 		scoped_guard(mutex, &qg->lock) {
+ 			if (v < 0 || v > qg->full_uah)
+ 				return -ERANGE;
+ 			qg->charge_uah = v;
+ 			qg->counting = true;
++			if (qg->valid) {
++				int vsoc = qcom_qg_ocv_to_soc(qg, qg->ocv_uv);
++				int csoc = DIV_ROUND_CLOSEST_ULL((u64)v * 100,
++								 qg->full_uah);
++
++				if (abs(vsoc - csoc) > QG_RESTORE_PCT) {
++					qg->charge_uah = div_s64((s64)vsoc *
++								 qg->full_uah, 100);
++					dev_info(qg->dev, "saved count %d%% disagrees with voltage %d%%: using the voltage\n",
++						 csoc, vsoc);
++				}
++			}
+ 			qg->anchored = true;
++			qg->count_tainted = false;
+ 		}
+ 		break;
+ 	default:
+@@ -708,6 +741,10 @@ static int qcom_qg_probe(struct platform_device *pdev)
+ 	/* A battery level changing is no reason to stay awake or wake up */
+ 	cfg.no_wakeup_source = true;
+ 
++	/* Safe defaults until the battery description has been read */
++	qg->design_uah = QG_DEFAULT_CAPACITY_UAH;
++	qg->full_uah = qg->design_uah;
++
+ 	qg->psy = devm_power_supply_register(dev, &qcom_qg_psy_desc, &cfg);
+ 	if (IS_ERR(qg->psy))
+ 		return dev_err_probe(dev, PTR_ERR(qg->psy),
+-- 
+2.54.0.windows.1
+

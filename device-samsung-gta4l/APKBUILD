@@ -3,7 +3,7 @@
 pkgname=device-samsung-gta4l
 pkgdesc="Samsung Galaxy Tab A7 10.4 2020"
 pkgver=2
-pkgrel=15
+pkgrel=16
 url="https://github.com/limonabisi/pmaports-gta4l"
 license="MIT"
 arch="aarch64"
@@ -62,7 +62,9 @@ source="
 	50-gta4l-s16.conf
 	90-gta4l-env.conf
 	90-gta4l-journald.conf
+	90-gta4l-sysctl.conf
 	gta4l-kwalletrc
+	tuned-ppd_base_profile
 	"
 
 build() {
@@ -95,8 +97,9 @@ package() {
 		"$pkgdir"/etc/pam.d/systemd-user
 
 	install -Dm644 "$srcdir"/90-gta4l-touch.rules -t "$pkgdir"/usr/lib/udev/rules.d/
-	# The device's modalias is spi:nt36523-spi (novatek is first in compatible),
-	# so udev never loads the Himax module on its own. Load it at boot.
+	# The SPI node's modalias is spi:nt36523-spi (Novatek is first in the
+	# compatible list), so udev never loads the Himax or FocalTech modules
+	# on its own. Load both at boot; the one for the fitted panel binds.
 	install -Dm644 "$srcdir"/gta4l-touch-modules.conf \
 		"$pkgdir"/usr/lib/modules-load.d/gta4l-touch.conf
 	install -Dm644 "$srcdir"/90-gta4l-jack.rules -t "$pkgdir"/usr/lib/udev/rules.d/
@@ -120,6 +123,12 @@ package() {
 		"$pkgdir"/usr/lib/environment.d/90-gta4l.conf
 	install -Dm644 "$srcdir"/90-gta4l-journald.conf \
 		"$pkgdir"/usr/lib/systemd/journald.conf.d/90-gta4l.conf
+	install -Dm644 "$srcdir"/90-gta4l-sysctl.conf \
+		"$pkgdir"/etc/sysctl.d/90-gta4l.conf
+	# Default to the balanced power profile on the 3 GB tablet; images built
+	# from the original snapshot had saved the performance profile.
+	install -Dm644 "$srcdir"/tuned-ppd_base_profile \
+		"$pkgdir"/etc/tuned/ppd_base_profile
 	install -Dm644 "$srcdir"/gta4l-kwalletrc "$pkgdir"/etc/xdg/kwalletrc
 	install -Dm644 "$srcdir"/50-gta4l-s16.conf -t \
 		"$pkgdir"/usr/share/wireplumber/wireplumber.conf.d/
@@ -149,6 +158,11 @@ sensors() {
 	# Without the registry the sensor process takes the whole ADSP down.
 	mkdir -p "$subpkgdir"/usr/share
 	cp -r "$srcdir"/usr/share/qcom "$subpkgdir"/usr/share/
+	# hexagonrpcd maps /sensors/config/, not /sensors/config.kapali/
+	sensors="$subpkgdir"/usr/share/qcom/sm6115/Samsung/gta4l/sensors
+	if [ -d "$sensors/config.kapali" ] && [ ! -d "$sensors/config" ]; then
+		mv "$sensors/config.kapali" "$sensors/config"
+	fi
 	find "$subpkgdir"/usr/share/qcom -type d -exec chmod 755 {} +
 	find "$subpkgdir"/usr/share/qcom -type f -exec chmod 644 {} +
 }
@@ -156,21 +170,21 @@ sensors() {
 
 # Generate with: pmbootstrap checksum device-samsung-gta4l
 sha512sums="
-8adc482c52fcbe5cc5e7b4ba22d5ec6c84916fe05ba285b7993179a8920ba2b164f1fbb08225ef34b7b901d04e3cbfecbdeecbd2d909167a0b43199e950c8304  deviceinfo
+c4e24f090e9262bdc874d2bfa13acc26acb0b552e61926b59395949f09db9207be120f1736d19b154efe903bffd5423bf3439a7233d18cf99efc702887166adb  deviceinfo
 e70bae17df23dcaaaea0e2d3616556f04baa23f8ee1357785c0f539bf97282d8ddff53953e155b72689bb73beb38c2da3d08de2a61e866684edfa10a6593885d  modules-initfs
 9399bb4c03ece40bb822bf54c0b00485ffaa02b6d53403982bcc85e54fe3ea8e97ed1bf02fc86c5bf9f25617cf24acee4b8642e9d38d69cda9075e7b25cf672f  80-gta4l.preset
 a09c8ce7f49e09359ea8be6bb2c560ce881ddb557dedddb09f08b210ce2257b0072332810c0cffd4fd96daab93b6639576c97be9c4e9f29b18362950b41cccba  80-gta4l-user.preset
 bd33c740991b942112dddfdfe02e215ec5262c14eb72a63297cded7dc6038f94429013af233deb23dd9479bfac4aab1ef714eee2a0910858d8fd22ec6a33f286  90-gta4l-jack.rules
-4315f6d465b26dcafae0c4de6390895d417d14d8c44395a0c3fc8de3c2e41a159ac90372c19695427dfd005a575e0fa757d72cf0fce8a037fc33b4ad42805c9c  90-gta4l-scan.conf
-b8f2eae4ac463d5fff448ea67db8d526aed37b61d0a09e39e1fa720ffd718da3df6b28e5ecf87833629d2ffb92c0d1ba6ff46b883aaa2edb4e42eabeed440eaa  90-gta4l-touch.rules
-0a6a4c8ba87bff1a8f88f35896f406a4b5188a76b072992e1b19fc6b9238e1699684522e5b71a0305cf488e83f981a74fd9d5b77be87095c6c1dbb532c71c437  gta4l-touch-modules.conf
+1e0b5b471d774de3d8b8fdd03f6cdcc0cde1a1a9984b08e88e1b9ccf89f919d22469ce8952bea2ec6973fc26949f07b9bac81711df9fecd9eb608f05020016d8  90-gta4l-scan.conf
+fe6083aa0d1dafd130338113596e1eae6faea52f832d2aeacb4183e61c8830674611260822af98a9972ae0fd3f9cdeca5c9a3f634ebf8e5deb1e1cdc4a06ae27  90-gta4l-touch.rules
+b8f73527d2a7773dbfb78eaeff27964a1536d33f1fa92a306cca976f59f2cfc12c722754248b672183916c9e26af7836581b6022372e7b90628d0e3546d334e0  gta4l-touch-modules.conf
 d9cc73aed07268d303b125d32ffea95e2f743eb81cf25d3477183a43d627d3de45c331093649777e8d890f99fbc905cfdb7dfe12f08e0e33893076fa4b89763f  90-gta4l-wakeup.rules
 054a8c167f708bb8d79368e2772ab9ce561d8fea84b596d60709fc900c692742ab2201d341fec19ae9e93166afc74ea40f526721c24fbf9ef19a73dba3ecfe34  Samsung-Galaxy-Tab-A7.conf
 516592340aec343e86e1355390d4104905873c1300da515fd69c7b289b0af3dcd4216851a303b528d669ae9359ae5814cd24a908c1880bc0c427d0d3e27699c2  gta4l-HiFi.conf
-93b5cdf6db61144ba3398c95c71dda6601182dc52557471518207a0d7039afe697f1286e77524ed90c11680840f2da42998856b17812049dc5bcb9a21fea4400  gta4l-battery-count.service
-d67746fde30fe27b250d0fedc6c4d3f22baea582446174bcaa567bddcebe4effab31031c4ad4271ce5b3e615e5d1b10daa2ec32cbe2b9ed07f89f1acf8cc27d4  gta4l-debug-report
+912d7bf2991291d4979d0fee382fcd6f72c0618b44175574cc58f9b6a9927efc359c01e47d1b94095e1efc86649bbc252c70608487580be3c74483565260e0d4  gta4l-battery-count.service
+95c6518375fa83a1562e0432df6f33f5a6bccb12fec05fd2522a49875368e8f36d69942791e953f626df9a39b89c46b0d1a6902f01213d370effe46eec1cb7d4  gta4l-debug-report
 a4f42d40e2100a3b7aaa20f6ea135e69dd5d7d9b4450be20984f4802cda59c14f0cfd11f004ca7b9fcb2e0a06f67765c9501dad1307f75b40d2c61eb34a2fc7c  gta4l-debug-report.service
-6c0cc997fc951a2ae85bd45d5aeaece6cbf0a5ba13d15cfea28fc82a8436f01aca8cbc20f2495e2c9ff758e01365eab611274aedf4e0b8742293a32139a620d2  gta4l-firmware-import
+56f1d89b8f947c2b1828a3bc41a556b413e2e027302684f6585e91a6b549279a8323eb55493ce1ecf3450e60c7bbc026436c9a5977b4721cec60b0193b227850  gta4l-firmware-import
 502c6642a9d4f9a2e6904686a81347f1c20574757b82fb2c78e612c86af47a666957770606eec597a57341a5827c719906740802f4def98e715a709fb6684f0b  gta4l-firmware-import.service
 f77b1d982fabf3015f3a55f4dfb572e08e8cf506dfd8612bd5c4baa80bad7876bd066e8987f5ab52485e0d7870b7754f7d83909750e29edd8d7ee15b8de35540  gta4l-jack-yenile
 9c46c89567df6e799eb0db5e20cca8ef9405ecbb4965e06a1beeff9eeeceb4f2028dd5b0e5a29ee6a66e86a914666da61f77536853df1ecfcc8c4576edb79de4  gta4l-jack-yenile.service
@@ -179,12 +193,14 @@ cf4117d8e2202fa5229ad5ba3410a0fdd7e70840718f3589ea9eadb17a59ca108d58675d2f06abd2
 939e6f47c43444567f075f91bd28d2f3077f91f0cf84ee1be5a6da7a70bfa1954b09cfc8c4b563316d5afbe8fc9aa47d15d8698cf5870a9627bbea037af5b414  gta4l-sensor-data.tar.gz
 35f86245371787392c8658b6bdd02104c0bf52a994e75b6f657d7a74f4e91392e147a803882ce1c5a33fae1638915592b45dc0aa82d3015f4da9b4fb96817a3d  gta4l-sensors-modules.conf
 66d105090aa588fe49fe9c5e1d5fe7620208d89624897d396b5e3dc1da811e8ba9260823384961af1f61b69f93097109c3bc0b2a9bd4ace294fb7292d4d49f94  gta4l-sensors-sleep.service
-4463bfe125d3eacc949a61d2517fd0fa7963328e802666764c46be8e7abc931e9bfe94c65b48e402465b0f78fb5d5333b37a9681d1392713a9bdea14f20aab0c  gta4l-ses-kontrol
+d8444bc1427777e0b59d936f9ff49475bb774d367bbab5154f3b399b033b5c9469d206d8a72eb9a5f9ca8fc916b57f9e8bea4b5208cf390855155e77b3560d7d  gta4l-ses-kontrol
 6da38fec1c7fc854d3787674a51073cbe80f3ba5d7d188819e66aa8ba74b1db1c144b1f8d8e0299ca1261715a0184be2ed1c7fec1ef0ef08ea97d41a7ed694da  gta4l-ses-kontrol.service
 30a1718a67dddd30b35298a905ba5729b80c3ed459ccc0eb697f9f26090e2d22e910a5221a5bb2c2f3bef1f0ebba4a930d5f5d99888b3ba1cf48ea34b859ab6e  hexagonrpcd-adsp-rootpd-gta4l.conf
 ff87b9bada77086b253bd15e617a0fe5ca3761e3d699433b1c724663f6f687c7221bdc4258094ecdafbe76ae3fcca9ff3ec97dd42ac1de38cc294d6c400cc914  hexagonrpcd-adsp-sensorspd-gta4l.conf
 fb8f2b23d5fe8537a97918d7f3a221f2ba23c074faffd31fa4ad433ec2bb3b4e491706d01a6020b675705259132097f1c88931ae2ad0ae9756694cd20a10e629  50-gta4l-s16.conf
 41288cdf7a1ba05ad26ace9feb7319fda57278df7b8c22bd378007d01fffb7d306973abfd5b6f83816c9220375be9a86d010aa7770c6d1ef14b5ad13a11e43f1  90-gta4l-env.conf
-3777c7b93de8f69109b7e1f1cb7ce46102bc33cb57524d601d71cc3f52a9b1616dcc96de6ef9a3d40776d74cffdaee43c588e4434aea0ee18ca942de50ca0068  90-gta4l-journald.conf
+ecd58ba99dd566ef41fd10827d2704b9fd63289053ce44e0f901a803852afc5992891e7dfadc2004c69d5fd4365841456bb7f94207fdb984d3eb16d16afd15db  90-gta4l-journald.conf
 2b508a95d79678246edf2928d751a15cbfb36d9d7f2f43e9ae7b61a6c8aa56f0e84b0be68254c2403cd0e689814483e14117de6e9fb93e63a0c305fbec83cfe9  gta4l-kwalletrc
+e30f469c7569b300a3de81b3468ca849dd6cf85a78fa07e0725dec8e17b7940ff44acd8d4f88f553994432a9a43453e339814910b6d72469eea9766fc570960a  90-gta4l-sysctl.conf
+4bc03e0ea87a1c8d94fae9297af5d7cbe48f7894ab3272a9047bee60f04ec83cdda5085fd05b4c46eb08b05d67017de599a33ee0efe87dfb278ed43074762541  tuned-ppd_base_profile
 "

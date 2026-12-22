@@ -6,9 +6,9 @@ branch `gta4l` at `0824f9a3`:
 - `0001`: keeps the PMI632 charging while U-Boot runs (pets the charger
   watchdog, re-enables charging after a bite, 1.5 A for wall chargers), draws a
   battery symbol in the top right corner while a charger is plugged in (bolt =
-  charging, filled = full, yellow = stopped), hands ABL's whole command line to
-  Linux (panel name, `androidboot.mode`, `pmos_*`), boots pmOS after 5 s in the
-  menu and goes straight to Linux when started by a charger (offline charging).
+  charging, filled = full, yellow = stopped; an inhibited charger is shown as
+  stopped), hands ABL's whole command line to Linux (panel name,
+  `androidboot.mode`, `pmos_*`), boots Linux after 5 s in the menu.
   Adds the SM4250 msm-id and the novatek/focaltech touch stubs ABL looks up.
 - `0002`: drops the old SD-card bootargs (`nr_cpus=1`, `pmos.root=/dev/mmcblk1p1`)
   from the DTS and keeps repeated options such as `console=`.
@@ -42,5 +42,5 @@ python3 UBOOT-BOOTIMG.py boot.img u-boot-nodtb.bin.gz \
     out/dts/upstream/src/arm64/qcom/sm6115-samsung-gta4l.dtb gta4l-uboot-boot.img
 ```
 
-Tested on an SM-T500 (nt36523_lide_hsd panel): boots, all 8 CPUs, panel name
-and pmOS options reach Linux.
+Tested on an SM-T500 (nt36523_lide_hsd and hx83102e_inx_fhd_video panels):
+boots, all 8 CPUs, panel name and pmOS options reach Linux.

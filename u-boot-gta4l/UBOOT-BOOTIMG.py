@@ -5,11 +5,13 @@ pmOS boot.img, using only the Python standard library.
 
   ABL loads:  kernel = U-Boot (gzip), dtb = U-Boot's DTB,
               ramdisk = a FIT image with the Linux kernel, DTB and initramfs
-  U-Boot:     shows its menu (5 s, then boots pmOS), keeps the charger going,
-              and boots the FIT with ABL's command line passed on.
+  U-Boot:     shows its menu (5 s, then boots Linux; stays in the menu when
+              started by a charger), keeps the charger going, and boots the
+              FIT with ABL's command line passed on.
 
 Usage:  python3 UBOOT-BOOTIMG.py <pmos boot.img> <u-boot-nodtb.bin.gz> <u-boot dtb> <out boot.img>
 """
+import os
 import zlib
 import struct
 import tarfile
@@ -28,6 +30,8 @@ def read_bootimg(path):
     if d[:8] != b"ANDROID!":
         sys.exit(f"{path}: not an Android boot image")
     (ksz, kaddr, rsz, raddr, ssz, saddr, tags, page, hv, osv) = struct.unpack_from("<10I", d, 8)
+    if hv != 2:
+        sys.exit(f"{path}: only Android boot image header v2 is supported (got v{hv})")
     name = d[48:64]
     cmd = d[64:576]
     extra = d[608:1632]
@@ -170,6 +174,10 @@ def main():
     src = read_bootimg(sys.argv[1])
     uboot = open(sys.argv[2], "rb").read()
     uboot_dtb = open(sys.argv[3], "rb").read()
+    if uboot[:2] != b"\x1f\x8b":
+        sys.exit("the U-Boot image is not a gzip stream")
+    if uboot_dtb[:4] != b"\xd0\x0d\xfe\xed":
+        sys.exit("the U-Boot DTB is not a flattened device tree")
 
     k = src["kernel"]
     if k[:2] == b"\x1f\x8b":
@@ -193,7 +201,7 @@ def main():
     print("cmdline:", src["cmdline"].decode(errors="replace"))
 
     # Odin wants a tar whose member is called boot.img
-    tar = sys.argv[4].rsplit(".", 1)[0] + ".tar"
+    tar = os.path.splitext(sys.argv[4])[0] + ".tar"
     with tarfile.open(tar, "w", format=tarfile.USTAR_FORMAT) as t:
         t.add(sys.argv[4], arcname="boot.img")
     print("Odin AP:", tar)

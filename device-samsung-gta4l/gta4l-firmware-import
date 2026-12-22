@@ -4,7 +4,8 @@
 # before the packaged copies, and the speaker amplifiers' tuning file from the
 # vendor partition inside "super". Each is done once; nothing is written to
 # the eMMC partitions. The firmware partitions (apnhlos, modem) are FAT and
-# are read with mtools, without mounting them.
+# are read with mtools, without mounting them; the vendor partition inside
+# super is mounted read-only through a loop device.
 # GTA4L_FW_DST=<dir> copies the firmware there only, for testing.
 DST=${GTA4L_FW_DST:-/lib/firmware/updates/qcom/sm6115/Samsung/gta4l}
 LOG=/var/log/gta4l-firmware-import.log
@@ -19,8 +20,14 @@ le32() {
 # Speaker tuning (*.fsm): find the vendor partition in the super partition's
 # LP metadata, mount it read-only through a loop device and copy the file.
 vendorfw() {
-	ls /lib/firmware/*.fsm >/dev/null 2>&1 && return
-	S=$(ls /dev/disk/by-partlabel/super 2>/dev/null)
+	ls /lib/firmware/updates/*.fsm >/dev/null 2>&1 && return
+	S=
+	for u in /sys/class/block/*/uevent; do
+		if grep -qx "PARTNAME=super" "$u"; then
+			S=/dev/$(basename "$(dirname "$u")")
+			break
+		fi
+	done
 	[ -n "$S" ] || { say "vendor: no super partition"; return; }
 	H=12288
 	[ "$(le32 "$S" $H)" = 1095520304 ] || { say "vendor: bad LP metadata magic"; return; }
@@ -43,10 +50,12 @@ vendorfw() {
 	mkdir -p $M
 	L=$(losetup -r -f --show -o $((TS * 512)) --sizelimit $((NS * 512)) "$S") ||
 		{ say "vendor: losetup failed"; return; }
-	if mount -o ro "$L" $M 2>/dev/null || mount -o ro,noload -t ext4 "$L" $M 2>/dev/null ||
-	   mount -o ro -t erofs "$L" $M 2>/dev/null; then
+	if mount -o ro,nosuid,nodev,noexec "$L" $M 2>/dev/null ||
+	   mount -o ro,noload,nosuid,nodev,noexec -t ext4 "$L" $M 2>/dev/null ||
+	   mount -o ro,nosuid,nodev,noexec -t erofs "$L" $M 2>/dev/null; then
 		for f in $(find $M -name '*.fsm' 2>/dev/null); do
-			cp "$f" /lib/firmware/ && say "vendor: copied ${f#$M/}"
+			mkdir -p /lib/firmware/updates
+			cp "$f" /lib/firmware/updates/ && say "vendor: copied ${f#$M/}"
 		done
 		umount $M
 	else
@@ -79,7 +88,7 @@ for name in apnhlos modem; do
 	say "$name ($part): $(echo "$files" | grep -v '\.b[0-9][0-9]$' | tr '\n' ' ')"
 	for pat in adsp cdsp modem mba a610_zap venus wlanmdsp ipa_fws bdwlan; do
 		for f in $(echo "$files" | grep -i "^$pat"); do
-			mcopy -n -o -i "$part" "$src/$f" "$DST/$(echo "$f" | tr A-Z a-z)" &&
+			mcopy -o -i "$part" "$src/$f" "$DST/$(echo "$f" | tr A-Z a-z)" &&
 				n=$((n + 1))
 		done
 		# Split images (.mdt + .bNN): the kernel is told to load NAME.mbn
@@ -89,4 +98,10 @@ for name in apnhlos modem; do
 	done
 done
 say "copied $n files to $DST"
-[ -n "$GTA4L_FW_DST" ] || touch "$DST/.imported"
+[ -n "$GTA4L_FW_DST" ] && exit 0
+if [ "$n" -gt 0 ] && ls "$DST"/adsp* >/dev/null 2>&1; then
+	touch "$DST/.imported"
+else
+	say "import incomplete ($n files); will retry on next boot"
+	exit 1
+fi

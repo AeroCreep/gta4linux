@@ -1,15 +1,15 @@
 [Unit]
-Description=gta4l: keep the battery count (learned capacity and charge) across reboots
+Description=gta4l: restore the learned battery capacity and save the charge state
 After=sysinit.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# Capacity first, then the charge it is a part of. The charge is only taken
-# back if it was saved in the last 7 days; otherwise the driver starts from
-# the battery voltage.
-ExecStart=/bin/sh -c 'B=/sys/class/power_supply/qcom-qg-battery; D=/var/lib/battery; [ -s $D/charge_full ] && cat $D/charge_full > $B/charge_full; [ -s $D/charge_now ] && [ -n "$(find $D/charge_now -mtime -7)" ] && cat $D/charge_now > $B/charge_now; true'
-ExecStop=/bin/sh -c 'B=/sys/class/power_supply/qcom-qg-battery; D=/var/lib/battery; mkdir -p $D && cat $B/charge_full > $D/charge_full && cat $B/charge_now > $D/charge_now; sync'
+# Restore only a sane learned capacity. A charge_now saved at an earlier
+# shutdown can be stale after a crash or a forced reboot; the driver derives
+# the charge from the voltage and settles it on its own.
+ExecStart=/bin/sh -c 'B=/sys/class/power_supply/qcom-qg-battery; D=/var/lib/battery; [ -r $B/charge_full ] || exit 0; design=$(cat $B/charge_full_design 2>/dev/null || echo 0); if [ -s $D/charge_full ] && [ "$design" -gt 0 ]; then saved=$(cat $D/charge_full 2>/dev/null || echo 0); if [ "$saved" -ge $((design * 60 / 100)) ] && [ "$saved" -le $((design * 105 / 100)) ]; then cat $D/charge_full > $B/charge_full || true; fi; fi; exit 0'
+ExecStop=/bin/sh -c 'B=/sys/class/power_supply/qcom-qg-battery; D=/var/lib/battery; [ -r $B/charge_full ] && [ -r $B/charge_now ] || exit 0; mkdir -p $D || exit 0; cat $B/charge_full > $D/charge_full.tmp || exit 0; cat $B/charge_now > $D/charge_now.tmp || exit 0; mv $D/charge_full.tmp $D/charge_full; mv $D/charge_now.tmp $D/charge_now; sync'
 
 [Install]
 WantedBy=multi-user.target

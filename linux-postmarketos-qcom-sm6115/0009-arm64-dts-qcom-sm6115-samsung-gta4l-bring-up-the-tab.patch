@@ -46,8 +46,8 @@ index 4e6bb7045..8e4b82d6d 100644
 +		charge-full-design-microamp-hours = <7040000>;
 +		voltage-min-design-microvolt = <3400000>;
 +		voltage-max-design-microvolt = <4400000>;
-+		/* Estimate; the stock profile describes it with tables instead */
-+		factory-internal-resistance-micro-ohms = <80000>;
++		/* Measured on the tablet (~197 mOhm at 0.8 A) */
++		factory-internal-resistance-micro-ohms = <200000>;
 +
 +		/* Stock "P85943-QRD-SCUD-ATL-4V4-7040mAh" profile at 25 degrees */
 +		ocv-capacity-celsius = <25>;

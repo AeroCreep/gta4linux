@@ -3,10 +3,10 @@
 postmarketOS packages for gta4l, one folder per package (the same layout as
 [LinuxForGta4l/postmarketos-packages-gta4l](https://github.com/LinuxForGta4l/postmarketos-packages-gta4l)).
 
-This fork adds the Himax HX83102E touchscreen fix (`himax_hx83102e_spi`
-autoload + calibration rule), zram swap enabled by default, and ships two
-prebuilt images: one with **KDE Plasma Desktop** and one with **Phosh** for the
-3 GB tablet.
+This fork adds the Himax HX83102E and FocalTech FT8201 touchscreen autoload
+and calibration rules, battery-drift corrections, zram swap and a quieter
+debug console, and ships two prebuilt images: one with **KDE Plasma Desktop**
+and one with **Phosh** for the 3 GB tablet.
 
 ## Install the prebuilt image
 
@@ -19,9 +19,10 @@ ready postmarketOS/Nura images for the SM-T500 (Wi-Fi):
 | `v1.1-phosh` | Phosh (lightweight, mobile-friendly; tuned for 3 GB RAM) | `gta4l-pmos-phosh.tar.xz` |
 
 Both images contain the Himax HX83102E touchscreen fix and zram swap (150% of
-RAM). The Phosh image also has KDE Plasma and its bundled apps removed, the
-Avahi and fwupd services masked, and GNOME Console installed as the terminal.
-Verify the download against the `SHA256SUMS` file attached to the release.
+RAM), and default to the balanced power profile. The Phosh image also has KDE
+Plasma and its bundled apps removed, the Avahi and fwupd services masked, and
+GNOME Console installed as the terminal. Verify the download against the
+`SHA256SUMS` file attached to the release.
 
 Each archive holds the whole system: U-Boot with the kernel, initramfs and
 device tree (`boot`), `dtbo`, and postmarketOS on `userdata`. The `cache`
@@ -53,8 +54,10 @@ one inside the `boot` image.
 
 ## Building
 
-Copy the package folders into `device/testing/` of your pmaports checkout
-(`pmbootstrap config aports` shows where it is), then:
+Copy the four package folders (`linux-postmarketos-qcom-sm6115`,
+`device-samsung-gta4l`, `firmware-samsung-gta4l`, `hexagonrpcd-gta4l`) into
+`device/testing/` of your pmaports checkout (`pmbootstrap config aports` shows
+where it is), then:
 
 ```sh
 pmbootstrap init        # vendor: samsung, device: gta4l, UI: plasma-desktop or phosh
@@ -77,8 +80,8 @@ The `cache` partition is not needed: remove the `/boot` line from
 
 | Package | What it is |
 |---|---|
-| `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 11 patches, one per driver and one for the DTS. The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
-| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (read with mtools, never mounted), speaker tuning import, ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, battery count kept across reboots, Himax HX83102E autoload (`gta4l-touch-modules.conf`) and calibration rule, zram swap at 150% of RAM; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB journal, Wi-Fi power saving off, weekly TRIM). |
+| `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 12 patches (drivers, power/display fixes and the DTS). The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
+| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (FAT partitions read with mtools; speaker tuning mounted read-only from the vendor partition in `super`), ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, sanitized battery capacity restore, Himax HX83102E and FocalTech FT8201 autoload (`gta4l-touch-modules.conf`) and calibration rules, zram swap at 150% of RAM, balanced power profile default, quiet runtime console (`loglevel=5`), zram-friendly sysctls, 32 MB runtime journal; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB persistent journal, Wi-Fi power saving off, weekly TRIM). |
 | `device-samsung-gta4l-sensors` | Accelerometer, light sensor and compass through the ADSP (hexagonrpcd + libssc + iio-sensor-proxy). |
 | `hexagonrpcd-gta4l` | hexagonrpcd with one patch: it also serves `sns_reg_version` next to the sensor registry. |
 | `firmware-samsung-gta4l` | Firmware packages. |
@@ -117,10 +120,10 @@ NT36523 lide-hsd and Himax HX83102E inx-fhd panels have been tested so far; if
 your tablet has another one, `dmesg | grep -i -E "panel|touch"` shows which,
 and a report is welcome. The SPI node's modalias is `spi:nt36523-spi` (Novatek
 is first in the compatible list), so the device package loads
-`himax_hx83102e_spi` at boot and applies the same calibration matrix to the
-Himax touchscreen. The FocalTech and Himax touch drivers take `panel=<name>` as
-a module parameter; the Novatek driver selects its firmware from the boot args
-only.
+`himax_hx83102e_spi` and `focaltech_ft8201_spi` at boot and applies the same
+calibration matrix to the Himax and FocalTech touchscreens. The FocalTech and
+Himax touch drivers take `panel=<name>` as a module parameter; the Novatek
+driver selects its firmware from the boot args only.
 
 ## Status
 
@@ -144,8 +147,15 @@ Known problems:
   reach the WCD937x (its HPHR PDM watchdog trips).
 - The ADSP crashes on resume from s2idle while the sensor domain is in use;
   `gta4l-sensors-sleep.service` stops the sensor services around sleep.
-- Battery level: the coulomb count now follows the voltage when they disagree
-  by more than 25 points on battery; still being verified on the tablet.
+- Battery level: the coulomb count is pulled towards the OCV estimate on
+  battery at low load when it disagrees by more than 8 points (until within
+  2), long sleeps re-anchor or drop trust in the count instead of guessing,
+  saved counts are validated against the voltage, and a learned capacity is
+  kept within 60-105% of design. The battery internal resistance is set to
+  the measured 200 mΩ (was a guessed 80 mΩ), so OCV is right during charge and
+  discharge. The userspace service restores only the learned `charge_full`,
+  not a possibly stale `charge_now`. Rebuild and flash the kernel/U-Boot boot
+  image to pick up the driver changes.
 - The sensor configuration and registry come from a Galaxy Tab A7; other
   units may need their own calibration.
 
@@ -157,7 +167,7 @@ Known problems:
 | GPU acceleration | ✅ | Adreno 610: freedreno (OpenGL ES 3.2 / GL 4.6), Turnip (Vulkan) |
 | Plasma (Wayland) | ✅ | On-screen keyboard: plasma-keyboard; `v1.1-plasma` image |
 | Phosh (Wayland) | ✅ | On-screen keyboard: phosh-osk-stevia; `v1.1-phosh` image |
-| Wi-Fi | ✅ | WCN3990, power saving off |
+| Wi-Fi | ✅ | WCN3988, power saving off |
 | Bluetooth | ✅ | RFCOMM and BNEP built |
 | Speakers | ✅ | FS18xx amplifiers |
 | Microphone | ✅ | |
@@ -166,7 +176,7 @@ Known problems:
 | Ambient light | ✅ | |
 | Magnetometer | ✅ | |
 | Hall effect (cover) | ⚠️ | Not used for the lid yet |
-| Battery level | ⚠️ | The percentage can drift |
+| Battery level | ⚠️ | Drift correction in kernel 0012 (gap handling, 8%/2% resync, validated restore); rebuilding the boot image needed |
 | Charging | ✅ | Charger watchdog kept by the kernel |
 | Offline charging | ✅ | In U-Boot, with the percentage |
 | Suspend (s2idle) | ✅ | Sensor services stopped around sleep |
