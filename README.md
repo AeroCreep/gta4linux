@@ -19,10 +19,11 @@ ready postmarketOS/Nura images for the SM-T500 (Wi-Fi):
 | `v1.1-phosh` | Phosh (lightweight, mobile-friendly; tuned for 3 GB RAM) | `gta4l-pmos-phosh.tar.xz` |
 
 Both images contain the Himax HX83102E touchscreen fix and zram swap (150% of
-RAM), and default to the balanced power profile. The Phosh image also has KDE
-Plasma and its bundled apps removed, the Avahi and fwupd services masked, and
-GNOME Console installed as the terminal. Verify the download against the
-`SHA256SUMS` file attached to the release.
+RAM). The Phosh image also has KDE Plasma and its bundled apps removed, the
+Avahi and fwupd services masked, and GNOME Console installed as the terminal.
+The `v1.1` images predate the battery-drift, balanced-profile and sysctl
+changes from commit `bfdda2d`; rebuild the packages/boot image to pick them
+up. Verify the download against the `SHA256SUMS` file attached to the release.
 
 Each archive holds the whole system: U-Boot with the kernel, initramfs and
 device tree (`boot`), `dtbo`, and postmarketOS on `userdata`. The `cache`
@@ -81,7 +82,7 @@ The `cache` partition is not needed: remove the `/boot` line from
 | Package | What it is |
 |---|---|
 | `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 12 patches (drivers, power/display fixes and the DTS). The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
-| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (FAT partitions read with mtools; speaker tuning mounted read-only from the vendor partition in `super`), ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, sanitized battery capacity restore, Himax HX83102E and FocalTech FT8201 autoload (`gta4l-touch-modules.conf`) and calibration rules, zram swap at 150% of RAM, balanced power profile default, quiet runtime console (`loglevel=5`), zram-friendly sysctls, 32 MB runtime journal; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB persistent journal, Wi-Fi power saving off, weekly TRIM). |
+| `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (FAT partitions read with mtools; speaker tuning mounted read-only from the vendor partition in `super`), ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, sanitized battery capacity restore, Himax HX83102E and FocalTech FT8201 autoload (`gta4l-touch-modules.conf`) and calibration rules, zram swap at 150% of RAM, balanced power profile default, quiet runtime console (`loglevel=5`), zram-friendly sysctls, 32 MB runtime journal, UPower critical action `PowerOff`, `pipewire-pulse.socket` masked; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB persistent journal, Wi-Fi power saving off, weekly TRIM). |
 | `device-samsung-gta4l-sensors` | Accelerometer, light sensor and compass through the ADSP (hexagonrpcd + libssc + iio-sensor-proxy). |
 | `hexagonrpcd-gta4l` | hexagonrpcd with one patch: it also serves `sns_reg_version` next to the sensor registry. |
 | `firmware-samsung-gta4l` | Firmware packages. |
@@ -176,7 +177,7 @@ Known problems:
 | Ambient light | ✅ | |
 | Magnetometer | ✅ | |
 | Hall effect (cover) | ⚠️ | Not used for the lid yet |
-| Battery level | ⚠️ | Drift correction in kernel 0012 (gap handling, 8%/2% resync, validated restore); rebuilding the boot image needed |
+| Battery level | ✅ | Kernel 0012 (gap handling, 8%/2% resync, validated restore) + measured 200 mΩ DTS; verified on the tablet |
 | Charging | ✅ | Charger watchdog kept by the kernel |
 | Offline charging | ✅ | In U-Boot, with the percentage |
 | Suspend (s2idle) | ✅ | Sensor services stopped around sleep |

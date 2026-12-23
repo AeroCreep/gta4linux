@@ -33,6 +33,7 @@ subpackages="
 	"
 source="
 	deviceinfo
+	UPower.conf
 	modules-initfs
 	80-gta4l.preset
 	80-gta4l-user.preset
@@ -129,6 +130,8 @@ package() {
 	# from the original snapshot had saved the performance profile.
 	install -Dm644 "$srcdir"/tuned-ppd_base_profile \
 		"$pkgdir"/etc/tuned/ppd_base_profile
+	# UPower cannot hybrid-sleep with zram-only swap: power off at critical
+	install -Dm644 "$srcdir"/UPower.conf "$pkgdir"/etc/UPower/UPower.conf
 	install -Dm644 "$srcdir"/gta4l-kwalletrc "$pkgdir"/etc/xdg/kwalletrc
 	install -Dm644 "$srcdir"/50-gta4l-s16.conf -t \
 		"$pkgdir"/usr/share/wireplumber/wireplumber.conf.d/
@@ -136,6 +139,8 @@ package() {
 	for u in at-spi-dbus-bus plasma-kaccess plasma-xembedsniproxy plasma-gmenudbusmenuproxy; do
 		ln -s /dev/null "$pkgdir"/etc/systemd/user/$u.service
 	done
+	# The image uses PulseAudio; pipewire-pulse.service is not installed
+	ln -s /dev/null "$pkgdir"/etc/systemd/user/pipewire-pulse.socket
 }
 
 sensors() {
@@ -171,6 +176,7 @@ sensors() {
 # Generate with: pmbootstrap checksum device-samsung-gta4l
 sha512sums="
 c4e24f090e9262bdc874d2bfa13acc26acb0b552e61926b59395949f09db9207be120f1736d19b154efe903bffd5423bf3439a7233d18cf99efc702887166adb  deviceinfo
+7869e17b4407e6650553d271bf308fb6a5e9745aa4e9d030cb253b9b7e40dc3d660788201f4cd8ec2e09c274e68bccf180aa137332cba382a286fb881090f2f6  UPower.conf
 e70bae17df23dcaaaea0e2d3616556f04baa23f8ee1357785c0f539bf97282d8ddff53953e155b72689bb73beb38c2da3d08de2a61e866684edfa10a6593885d  modules-initfs
 9399bb4c03ece40bb822bf54c0b00485ffaa02b6d53403982bcc85e54fe3ea8e97ed1bf02fc86c5bf9f25617cf24acee4b8642e9d38d69cda9075e7b25cf672f  80-gta4l.preset
 a09c8ce7f49e09359ea8be6bb2c560ce881ddb557dedddb09f08b210ce2257b0072332810c0cffd4fd96daab93b6639576c97be9c4e9f29b18362950b41cccba  80-gta4l-user.preset
