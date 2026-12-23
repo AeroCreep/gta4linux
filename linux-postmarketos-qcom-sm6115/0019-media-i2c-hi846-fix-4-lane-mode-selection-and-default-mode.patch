@@ -1,0 +1,83 @@
+From df1966c3301267ee537c9635eca6558511863d52 Mon Sep 17 00:00:00 2001
+From: Shivesh <chanelshivesh@gmail.com>
+Date: Wed Dec 23 20:01:41 2026 +0530
+Subject: [PATCH] media: i2c: hi846: fix 4-lane mode selection and default mode
+
+hi846_set_format checked hi846->cur_mode for a 4-lane register list
+before selecting the new mode.  The default 640x480 mode has no
+4-lane settings, so a sensor configured with four lanes failed every
+set_format with -EINVAL and could never stream.  Choose the requested
+mode first and validate that one, and start 4-lane sensors on the
+1632x1224 mode (the highest resolution with 4-lane settings).
+
+---
+ drivers/media/i2c/hi846.c | 29 ++++++++++++++++++++++-------
+ 1 file changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/media/i2c/hi846.c b/drivers/media/i2c/hi846.c
+index a3f77b843..a286c463a 100644
+--- a/drivers/media/i2c/hi846.c
++++ b/drivers/media/i2c/hi846.c
+@@ -1695,6 +1695,7 @@ static int hi846_set_format(struct v4l2_subdev *sd,
+ 	struct v4l2_mbus_framefmt *mf = &format->format;
+ 	struct i2c_client *client = v4l2_get_subdevdata(sd);
+ 	const struct hi846_datafmt *fmt = hi846_find_datafmt(mf->code);
++	const struct hi846_mode *mode;
+ 	u32 tgt_fps;
+ 	s32 vblank_def, h_blank;
+ 
+@@ -1709,14 +1710,24 @@ static int hi846_set_format(struct v4l2_subdev *sd,
+ 		return 0;
+ 	}
+ 
++	/*
++	 * Select the requested mode first: the lane check below must look at
++	 * the new mode, not at the previous one.  A 4-lane sensor starts on
++	 * the 2-lane-only 640x480 mode and could otherwise never switch to a
++	 * mode with 4-lane register settings.
++	 */
++	mode = v4l2_find_nearest_size(supported_modes,
++				      ARRAY_SIZE(supported_modes),
++				      width, height, mf->width, mf->height);
++
+ 	if (hi846->nr_lanes == 2) {
+-		if (!hi846->cur_mode->reg_list_2lane.num_of_regs) {
++		if (!mode->reg_list_2lane.num_of_regs) {
+ 			dev_err(&client->dev,
+ 				"this mode is not supported for 2 lanes\n");
+ 			return -EINVAL;
+ 		}
+ 	} else {
+-		if (!hi846->cur_mode->reg_list_4lane.num_of_regs) {
++		if (!mode->reg_list_4lane.num_of_regs) {
+ 			dev_err(&client->dev,
+ 				"this mode is not supported for 4 lanes\n");
+ 			return -EINVAL;
+@@ -1732,10 +1743,7 @@ static int hi846_set_format(struct v4l2_subdev *sd,
+ 
+ 	hi846->fmt = fmt;
+ 
+-	hi846->cur_mode =
+-		v4l2_find_nearest_size(supported_modes,
+-				       ARRAY_SIZE(supported_modes),
+-				       width, height, mf->width, mf->height);
++	hi846->cur_mode = mode;
+ 	dev_dbg(&client->dev, "%s: found mode: %dx%d\n", __func__,
+ 		hi846->cur_mode->width, hi846->cur_mode->height);
+ 
+@@ -2085,7 +2093,14 @@ static int hi846_probe(struct i2c_client *client)
+ 	if (ret)
+ 		goto err_power_off;
+ 
+-	hi846->cur_mode = &supported_modes[0];
++	/*
++	 * The 640x480 mode only has 2-lane settings; start a 4-lane sensor on
++	 * the highest-resolution mode that has 4-lane settings.
++	 */
++	if (hi846->nr_lanes == 4)
++		hi846->cur_mode = &supported_modes[ARRAY_SIZE(supported_modes) - 1];
++	else
++		hi846->cur_mode = &supported_modes[0];
+ 
+ 	ret = hi846_init_controls(hi846);
+ 	if (ret) {

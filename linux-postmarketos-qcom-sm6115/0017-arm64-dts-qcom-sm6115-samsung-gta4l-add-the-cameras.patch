@@ -1,0 +1,293 @@
+From fcf8ab954902addf99c19066a105ddba2faf3e95 Mon Sep 17 00:00:00 2001
+From: Shivesh <chanelshivesh@gmail.com>
+Date: Wed Dec 23 19:44:56 2026 +0530
+Subject: [PATCH] arm64: dts: qcom: sm6115-samsung-gta4l: add the cameras
+
+Add the CCI and CAMSS nodes (QCM2290 layout plus the third SM6115
+CSIPHY), the GPIO-switched camera rails, the MCLK/CCI pin states
+and both sensors on CCI master 0: the Hynix Hi-846 rear camera on
+CSIPHY1 (4 lanes, 0x20, MCLK0 25 MHz, reset gpio18, shutdown
+gpio28, 80/200 MHz links) and the Hynix Hi-556 front camera on
+CSIPHY2 (2 lanes, 0x28, MCLK1 19.2 MHz, reset gpio19, 437 MHz
+link).
+
+---
+ arch/arm64/boot/dts/qcom/sm6115-samsung-gta4l.dts | 254 ++++++++++++++++++++++
+ 1 file changed, 254 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm6115-samsung-gta4l.dts b/arch/arm64/boot/dts/qcom/sm6115-samsung-gta4l.dts
+index 6da7a0269..25cbb6749 100644
+--- a/arch/arm64/boot/dts/qcom/sm6115-samsung-gta4l.dts
++++ b/arch/arm64/boot/dts/qcom/sm6115-samsung-gta4l.dts
+@@ -95,6 +95,52 @@ panel_vcc: regulator-panel-vcc {
+ 		regulator-always-on;
+ 	};
+ 
++	/*
++	 * Cameras: the tablet has no PM8008 camera PMIC. The stock overlay
++	 * switches the module rails with these GPIOs (CAM_VIO0/2 gpio83,
++	 * CAM_VANA0/2 gpio26, CAM_VDIG0/2 gpio93) and the front module
++	 * enable CAM_PWDN2 (gpio66); each rail is chained after the previous.
++	 */
++	cam_vio: regulator-cam-vio {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_vio";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		gpio = <&tlmm 83 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++
++	cam_vana: regulator-cam-vana {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_vana";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 26 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&cam_vio>;
++	};
++
++	cam_vdig: regulator-cam-vdig {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_vdig";
++		regulator-min-microvolt = <1050000>;
++		regulator-max-microvolt = <1050000>;
++		gpio = <&tlmm 93 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&cam_vana>;
++	};
++
++	cam_front_en: regulator-cam-front-en {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_front_en";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&tlmm 66 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <2000>;
++		vin-supply = <&cam_vdig>;
++	};
++
+ 	gpio-keys {
+ 		compatible = "gpio-keys";
+ 
+@@ -596,6 +642,35 @@ &tlmm {
+ 	 */
+ 	gpio-reserved-ranges = <14 4>;
+ 
++	/* Cameras: MCLK0/MCLK1 on gpio20/21 and the two CCI buses */
++	cam_mclk0_default: cam-mclk0-default-state {
++		pins = "gpio20";
++		function = "cam_mclk";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk1_default: cam-mclk1-default-state {
++		pins = "gpio21";
++		function = "cam_mclk";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cci0_default: cci0-default-state {
++		pins = "gpio22", "gpio23";
++		function = "cci_i2c";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	cci1_default: cci1-default-state {
++		pins = "gpio29", "gpio30";
++		function = "cci_i2c";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
+ 	wcd_reset_n: wcd-reset-n-state {
+ 		pins = "gpio92";
+ 		function = "gpio";
+@@ -1069,3 +1144,182 @@ lpasscc: clock-controller@a7ec000 {
+ 		#reset-cells = <1>;
+ 	};
+ };
++
++/*
++ * Cameras: CCI and CAMSS follow the QCM2290 layout, plus the third
++ * CSIPHY at 0x5c54000 (IRQ 74) that SM6115 has and the front camera
++ * uses. Rear is a Hynix Hi-846 on CSIPHY1 (4 lanes, CCI master 0 at
++ * 0x20, MCLK0 gpio20 25 MHz, reset gpio18, shutdown gpio28); front is
++ * a Hynix Hi-556 on CSIPHY2 (2 lanes, CCI master 0 at 0x28, MCLK1
++ * gpio21 19.2 MHz, reset gpio19).
++ */
++&soc {
++	cci: cci@5c1b000 {
++		compatible = "qcom,qcm2290-cci", "qcom,msm8996-cci";
++		reg = <0x0 0x5c1b000 0x0 0x1000>;
++		interrupts = <GIC_SPI 206 IRQ_TYPE_EDGE_RISING>;
++		clocks = <&gcc GCC_CAMSS_TOP_AHB_CLK>, <&gcc GCC_CAMSS_CCI_0_CLK>;
++		clock-names = "ahb", "cci";
++		assigned-clocks = <&gcc GCC_CAMSS_CCI_0_CLK>;
++		assigned-clock-rates = <37500000>;
++		power-domains = <&gcc GCC_CAMSS_TOP_GDSC>;
++		pinctrl-0 = <&cci0_default &cci1_default>;
++		pinctrl-names = "default";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "okay";
++
++		cci_i2c0: i2c-bus@0 {
++			reg = <0>;
++			clock-frequency = <400000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			cam_rear: camera@20 {
++				compatible = "hynix,hi846";
++				reg = <0x20>;
++				clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++				assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++				assigned-clock-rates = <25000000>;
++				reset-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
++				shutdown-gpios = <&tlmm 28 GPIO_ACTIVE_LOW>;
++				pinctrl-0 = <&cam_mclk0_default>;
++				pinctrl-names = "default";
++				vddio-supply = <&cam_vio>;
++				vdda-supply = <&cam_vana>;
++				vddd-supply = <&cam_vdig>;
++				orientation = <1>;
++				rotation = <270>;
++
++				port {
++					cam_rear_ep: endpoint {
++						data-lanes = <1 2 3 4>;
++						link-frequencies = /bits/ 64 <80000000 200000000>;
++						remote-endpoint = <&camss_csiphy1_ep>;
++					};
++				};
++			};
++
++			cam_front: camera@28 {
++				compatible = "hynix,hi556";
++				reg = <0x28>;
++				clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++				clock-names = "clk";
++				assigned-clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++				assigned-clock-rates = <19200000>;
++				reset-gpios = <&tlmm 19 GPIO_ACTIVE_LOW>;
++				pinctrl-0 = <&cam_mclk1_default>;
++				pinctrl-names = "default";
++				dovdd-supply = <&cam_vio>;
++				avdd-supply = <&cam_front_en>;
++				dvdd-supply = <&cam_vdig>;
++				orientation = <0>;
++				rotation = <270>;
++
++				port {
++					cam_front_ep: endpoint {
++						data-lanes = <1 2>;
++						link-frequencies = /bits/ 64 <437000000>;
++						remote-endpoint = <&camss_csiphy2_ep>;
++					};
++				};
++			};
++		};
++
++		cci_i2c1: i2c-bus@1 {
++			reg = <1>;
++			clock-frequency = <400000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++		};
++	};
++
++	camss: camss@5c11000 {
++		compatible = "qcom,qcm2290-camss";
++		reg = <0x0 0x5c11000 0x0 0x1000>,
++		      <0x0 0x5c6e000 0x0 0x1000>,
++		      <0x0 0x5c75000 0x0 0x1000>,
++		      <0x0 0x5c52000 0x0 0x1000>,
++		      <0x0 0x5c53000 0x0 0x1000>,
++		      <0x0 0x5c54000 0x0 0x1000>,
++		      <0x0 0x5c66000 0x0 0x400>,
++		      <0x0 0x5c68000 0x0 0x400>,
++		      <0x0 0x5c6f000 0x0 0x4000>,
++		      <0x0 0x5c76000 0x0 0x4000>;
++		reg-names = "top", "csid0", "csid1", "csiphy0", "csiphy1",
++			    "csiphy2", "csitpg0", "csitpg1", "vfe0", "vfe1";
++		clocks = <&gcc GCC_CAMERA_AHB_CLK>,
++			 <&gcc GCC_CAMSS_AXI_CLK>,
++			 <&gcc GCC_CAMSS_NRT_AXI_CLK>,
++			 <&gcc GCC_CAMSS_RT_AXI_CLK>,
++			 <&gcc GCC_CAMSS_TFE_0_CSID_CLK>,
++			 <&gcc GCC_CAMSS_TFE_1_CSID_CLK>,
++			 <&gcc GCC_CAMSS_CPHY_0_CLK>,
++			 <&gcc GCC_CAMSS_CSI0PHYTIMER_CLK>,
++			 <&gcc GCC_CAMSS_CPHY_1_CLK>,
++			 <&gcc GCC_CAMSS_CSI1PHYTIMER_CLK>,
++			 <&gcc GCC_CAMSS_CPHY_2_CLK>,
++			 <&gcc GCC_CAMSS_CSI2PHYTIMER_CLK>,
++			 <&gcc GCC_CAMSS_TOP_AHB_CLK>,
++			 <&gcc GCC_CAMSS_TFE_0_CLK>,
++			 <&gcc GCC_CAMSS_TFE_0_CPHY_RX_CLK>,
++			 <&gcc GCC_CAMSS_TFE_1_CLK>,
++			 <&gcc GCC_CAMSS_TFE_1_CPHY_RX_CLK>;
++		clock-names = "ahb", "axi", "camnoc_nrt_axi", "camnoc_rt_axi",
++			      "csi0", "csi1", "csiphy0", "csiphy0_timer",
++			      "csiphy1", "csiphy1_timer", "csiphy2",
++			      "csiphy2_timer", "top_ahb", "vfe0",
++			      "vfe0_cphy_rx", "vfe1", "vfe1_cphy_rx";
++		interrupts = <GIC_SPI 210 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 212 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 72 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 73 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 74 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 309 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 310 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 211 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 213 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "csid0", "csid1", "csiphy0", "csiphy1",
++				  "csiphy2", "csitpg0", "csitpg1", "vfe0", "vfe1";
++		interconnects = <&bimc MASTER_AMPSS_M0 RPM_ACTIVE_TAG
++				 &config_noc SLAVE_CAMERA_CFG RPM_ACTIVE_TAG>,
++				<&mmrt_virt MASTER_CAMNOC_HF RPM_ALWAYS_TAG
++				 &bimc SLAVE_EBI_CH0 RPM_ALWAYS_TAG>,
++				<&mmnrt_virt MASTER_CAMNOC_SF RPM_ALWAYS_TAG
++				 &bimc SLAVE_EBI_CH0 RPM_ALWAYS_TAG>;
++		interconnect-names = "ahb", "hf_mnoc", "sf_mnoc";
++		iommus = <&apps_smmu 0x400 0x0>,
++			 <&apps_smmu 0x800 0x0>,
++			 <&apps_smmu 0x820 0x0>,
++			 <&apps_smmu 0x840 0x0>;
++		power-domains = <&gcc GCC_CAMSS_TOP_GDSC>;
++		status = "okay";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++			};
++
++			port@1 {
++				reg = <1>;
++
++				camss_csiphy1_ep: endpoint {
++					data-lanes = <0 1 2 3>;
++					remote-endpoint = <&cam_rear_ep>;
++				};
++			};
++
++			port@2 {
++				reg = <2>;
++
++				camss_csiphy2_ep: endpoint {
++					data-lanes = <0 1>;
++					remote-endpoint = <&cam_front_ep>;
++				};
++			};
++		};
++	};
++};

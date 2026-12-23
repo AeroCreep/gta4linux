@@ -5,7 +5,7 @@
 # of https://github.com/limonabisi/linux-gta4l.
 pkgname=linux-postmarketos-qcom-sm6115
 pkgver=7.2.0
-pkgrel=8
+pkgrel=9
 pkgdesc="Mainline kernel fork for the Samsung Galaxy Tab A7 10.4 2020 (SM6115)"
 arch="aarch64"
 _carch="arm64"
@@ -45,6 +45,14 @@ source="
 	0010-power-supply-qcom_qg-pull-a-drifted-count-back-to-th.patch
 	0011-media-venus-leave-the-encoder-and-VP9-off-on-AR50_LI.patch
 	0012-power-supply-qcom_qg-fix-drift-sleep-gaps-and-restore.patch
+	0013-media-qcom-camss-add-the-third-CSIPHY-for-SM6115.patch
+	0014-media-i2c-hi556-add-an-OF-match-for-the-Hynix-Hi-556.patch
+	0015-clk-qcom-gcc-sm6115-do-not-let-camss-RCGs-change-their-PLL-rate.patch
+	0016-media-i2c-add-the-Samsung-S5K4H7-sensor-driver.patch
+	0017-arm64-dts-qcom-sm6115-samsung-gta4l-add-the-cameras.patch
+	0018-clk-qcom-gcc-sm6115-add-a-25-MHz-camera-MCLK-rate.patch
+	0019-media-i2c-hi846-fix-4-lane-mode-selection-and-default-mode.patch
+	0020-media-i2c-hi846-fix-set_ctrl-return-value.patch
 	"
 builddir="$srcdir/linux-$_commit"
 
@@ -80,7 +88,7 @@ package() {
 # Generate with: pmbootstrap checksum linux-postmarketos-qcom-sm6115
 sha512sums="
 4535a190f27f4dde22f0a2642d275541d5aa235721ab9a05aa496a8736efe309b8aac3268191a3c41006b1594fff9a3f3d6438521d91e574f0d77c0a5908d628  linux-postmarketos-qcom-sm6115-c91d0e94385f75a8788cfc9d8a4f532b3994e6da.tar.gz
-9ada13177c5522c1b034e9c58535919d6f3c2ea22eae3754872095bbc9a1bce847a5474dccf77196990a6bd83268e339099b1c3e61d7ea09ac64c17534a5b799  config-postmarketos-qcom-sm6115.aarch64
+df9aa6e93b0a6ace9f71b435786296f5e3bf01fd5f1ae789161964c3a0d9124a3651fc4b27be5ce6e1e379f46a60f48a50facd38f4bfb72a3ad429fd7c9aaa51  config-postmarketos-qcom-sm6115.aarch64
 4b9564127341f9b947f6d7eb0be4975f69ad84a7427fa07cfa1789064157304037cf2013901575c808a6dd1e98fcd489075568011e36e0f3072b3dbaf38cd373  0001-clk-qcom-gcc-sm6115-let-Venus-switch-the-vcodec0-GDS.patch
 0fceac0d1835f046e1efb4ddeb462b37451adf13f60d3b20e1a5553ce3c1a98f808c494be314cb57717ce0de671b03d5ab5df88dddfa9857fcc95c3a80288daa  0002-soc-qcom-smp2p-only-reset-inbound-last_value-on-actu.patch
 85b37c5e4987d14d5287aa6d2b060b03e26e83283fff90757444ddcb2f34617081712c2f6ebfb3da3f79b40b6c7e47e052fbd573009e85858074a626fb765e09  0003-media-venus-accept-Samsung-firmware-6.0.49.patch
@@ -93,4 +101,12 @@ ffdcf6f55392cb297cfe2de74eff73e772efccd2f0b5d842740991d243fb004cd88e1e1e61334ab6
 cebd1c81bfa82848eadb084677d84dc2627c2c44ec83c9ea2ee046889cbef912d46ff141e757abdf93fa5451eeba16126b83fdf5af81fb3336cf1852ab66c746  0010-power-supply-qcom_qg-pull-a-drifted-count-back-to-th.patch
 5ab19a5aa22fb2dbe26ed0a977f6c27e544b7137cb11173c40fa92512d1ed6dcc3015e16b32800b59cc9c0355efa6a347ac4491fe3108c4d5cc43083aadfe361  0011-media-venus-leave-the-encoder-and-VP9-off-on-AR50_LI.patch
 24b78f15167db287b863028d4edd8089c9493353c7824500ace032833d22f9716758e8f569b4a876ac347b91ccc774d5385417e83683305a19d6ebf244226a8b  0012-power-supply-qcom_qg-fix-drift-sleep-gaps-and-restore.patch
+bcb06fc29b30589d7f93c6f5628c11295b6c851f826019a03823825830729becfa6ae79a6c3ea7fac14c2959160208e9fe909ebd6843468561edfa535a002806  0013-media-qcom-camss-add-the-third-CSIPHY-for-SM6115.patch
+ccf2051c514174854daa05a0fe48787d2bdf0119049a57efd0a2695398f28b0a60aa4fcd8b26bf18706dfe1433100919c8805c13e3463ac78523842f4da3f889  0014-media-i2c-hi556-add-an-OF-match-for-the-Hynix-Hi-556.patch
+e2bde42633d22b09f5a9f66371cd7797cb53b5b7355c4756ddd20a42a828302123254e6977382e2dff9c17cfedb6ff497441317f4c45e5110545b0499b221c46  0015-clk-qcom-gcc-sm6115-do-not-let-camss-RCGs-change-their-PLL-rate.patch
+b207db0c0903913bd9781d98f88225e9ae8721dbfbf7a8d06e38cfcc8361c0c9bc3334195e9df443090c402f55182e7750174a41c300655be279b3b34d04f0c2  0016-media-i2c-add-the-Samsung-S5K4H7-sensor-driver.patch
+15f0235a2ae833e10071e1a50aaf4dd4b233e53ca9d5a0fc95322535e953208cd9a3356b613986751dea54ad763a5a9399bcd72481e5893b8ad23191e5bdd397  0017-arm64-dts-qcom-sm6115-samsung-gta4l-add-the-cameras.patch
+c89b0fd08635d9b351a0c173a212881d77e3ec61f66718634bdad827fde8f2feac4ed17631484859ac736b24353abc1d70179af44bea2f09339160f7c6364c9d  0018-clk-qcom-gcc-sm6115-add-a-25-MHz-camera-MCLK-rate.patch
+efef1b622948e34fac5728d807cfc384a7db3750133804440b3435382cd919ddb9e4fbc203d50ab1f785d152992ce1df30e02a1f04d35412b5078927fba0f4d4  0019-media-i2c-hi846-fix-4-lane-mode-selection-and-default-mode.patch
+8219e2f6f7a68e34eb7b3cfc3aba89d6d583e488d98dedc698e623474fddf2df8d4ffb8aad1724f79ddd940a55d2f803691595da5954634cb7f5aa814e33eee1  0020-media-i2c-hi846-fix-set_ctrl-return-value.patch
 "

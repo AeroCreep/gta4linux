@@ -1,0 +1,86 @@
+From 6b31512ed9b26dd32bc04124ebb1c631516caa50 Mon Sep 17 00:00:00 2001
+From: Shivesh <chanelshivesh@gmail.com>
+Date: Tue, 22 Dec 2026 23:25:43 +0530
+Subject: [PATCH 3/5] clk: qcom: gcc-sm6115: do not let camss RCGs change their
+ PLL rate
+
+Starting a CSID stream sets gcc_camss_tfe_0_csid_clk_src, which
+carries CLK_SET_RATE_PARENT, and the core reprogrammed a running
+alpha PLL: stream-on then spun forever in __clk_alpha_pll_set_rate()
+with the clk prepare lock held. QCM2290, the same SoC family, keeps
+the camss RCGs on fixed PLL rates; do the same here.
+---
+ drivers/clk/qcom/gcc-sm6115.c | 8 --------
+ 1 file changed, 8 deletions(-)
+
+diff --git a/drivers/clk/qcom/gcc-sm6115.c b/drivers/clk/qcom/gcc-sm6115.c
+index c5251aff9..c9b4f82e6 100644
+--- a/drivers/clk/qcom/gcc-sm6115.c
++++ b/drivers/clk/qcom/gcc-sm6115.c
+@@ -702,7 +702,6 @@ static struct clk_rcg2 gcc_camss_axi_clk_src = {
+ 		.name = "gcc_camss_axi_clk_src",
+ 		.parent_data = gcc_parents_7,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_7),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -865,7 +864,6 @@ static struct clk_rcg2 gcc_camss_ope_ahb_clk_src = {
+ 		.name = "gcc_camss_ope_ahb_clk_src",
+ 		.parent_data = gcc_parents_8,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_8),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -924,7 +922,6 @@ static struct clk_rcg2 gcc_camss_tfe_0_clk_src = {
+ 		.name = "gcc_camss_tfe_0_clk_src",
+ 		.parent_data = gcc_parents_5,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_5),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -949,7 +946,6 @@ static struct clk_rcg2 gcc_camss_tfe_0_csid_clk_src = {
+ 		.name = "gcc_camss_tfe_0_csid_clk_src",
+ 		.parent_data = gcc_parents_6,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_6),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -964,7 +960,6 @@ static struct clk_rcg2 gcc_camss_tfe_1_clk_src = {
+ 		.name = "gcc_camss_tfe_1_clk_src",
+ 		.parent_data = gcc_parents_5,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_5),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -979,7 +974,6 @@ static struct clk_rcg2 gcc_camss_tfe_1_csid_clk_src = {
+ 		.name = "gcc_camss_tfe_1_csid_clk_src",
+ 		.parent_data = gcc_parents_6,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_6),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -994,7 +988,6 @@ static struct clk_rcg2 gcc_camss_tfe_2_clk_src = {
+ 		.name = "gcc_camss_tfe_2_clk_src",
+ 		.parent_data = gcc_parents_5,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_5),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+@@ -1009,7 +1002,6 @@ static struct clk_rcg2 gcc_camss_tfe_2_csid_clk_src = {
+ 		.name = "gcc_camss_tfe_2_csid_clk_src",
+ 		.parent_data = gcc_parents_6,
+ 		.num_parents = ARRAY_SIZE(gcc_parents_6),
+-		.flags = CLK_SET_RATE_PARENT,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+-- 
+2.54.0.windows.1
+

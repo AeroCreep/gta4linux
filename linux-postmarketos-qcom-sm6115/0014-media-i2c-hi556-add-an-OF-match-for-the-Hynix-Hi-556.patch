@@ -1,0 +1,36 @@
+From 9597da5e5952fff1f6173009258495c113d4311a Mon Sep 17 00:00:00 2001
+From: Shivesh <chanelshivesh@gmail.com>
+Date: Tue, 22 Dec 2026 23:25:42 +0530
+Subject: [PATCH 2/5] media: i2c: hi556: add an OF match for the Hynix Hi-556
+
+The Hi-556 driver only had an ACPI match table, so it could not bind
+to a device tree node. Add the hynix,hi556 compatible.
+---
+ drivers/media/i2c/hi556.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/drivers/media/i2c/hi556.c b/drivers/media/i2c/hi556.c
+index de573cee4..8b9a77cf3 100644
+--- a/drivers/media/i2c/hi556.c
++++ b/drivers/media/i2c/hi556.c
+@@ -1437,10 +1437,17 @@ static const struct acpi_device_id hi556_acpi_ids[] = {
+ MODULE_DEVICE_TABLE(acpi, hi556_acpi_ids);
+ #endif
+ 
++static const struct of_device_id hi556_of_match[] = {
++	{ .compatible = "hynix,hi556" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, hi556_of_match);
++
+ static struct i2c_driver hi556_i2c_driver = {
+ 	.driver = {
+ 		.name = "hi556",
+ 		.acpi_match_table = ACPI_PTR(hi556_acpi_ids),
++		.of_match_table = hi556_of_match,
+ 		.pm = pm_sleep_ptr(&hi556_pm_ops),
+ 	},
+ 	.probe = hi556_probe,
+-- 
+2.54.0.windows.1
+

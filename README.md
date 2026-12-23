@@ -4,9 +4,10 @@ postmarketOS packages for gta4l, one folder per package (the same layout as
 [LinuxForGta4l/postmarketos-packages-gta4l](https://github.com/LinuxForGta4l/postmarketos-packages-gta4l)).
 
 This fork adds the Himax HX83102E and FocalTech FT8201 touchscreen autoload
-and calibration rules, battery-drift corrections, zram swap and a quieter
-debug console, and ships two prebuilt images: one with **KDE Plasma Desktop**
-and one with **Phosh** for the 3 GB tablet.
+and calibration rules, camera support (Hynix Hi-846 rear and Hi-556 front
+through CAMSS/CCI with libcamera), battery-drift corrections, zram swap and
+a quieter debug console, and ships two prebuilt images: one with **KDE Plasma
+Desktop** and one with **Phosh** for the 3 GB tablet.
 
 ## Install the prebuilt image
 
@@ -81,7 +82,7 @@ The `cache` partition is not needed: remove the `/boot` line from
 
 | Package | What it is |
 |---|---|
-| `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 12 patches (drivers, power/display fixes and the DTS). The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
+| `linux-postmarketos-qcom-sm6115` | Kernel 7.2: [LinuxForGta4l/linux](https://github.com/LinuxForGta4l/linux) `gta4l-7.2` at `c91d0e9` plus 20 patches (drivers, power/display fixes, camera support and the DTS). The camera patches add the third SM6115 CSIPHY to CAMSS, the CCI/CAMSS/sensor DTS nodes, an OF match for the Hynix Hi-556, a 25 MHz camera MCLK rate, the Samsung S5K4H7 driver and fixes for the Hynix Hi-846 (4-lane mode selection, control setup, OF match). The same series is the `gta4l-7.2-clean` branch of [limonabisi/linux-gta4l](https://github.com/limonabisi/linux-gta4l/tree/gta4l-7.2-clean). |
 | `device-samsung-gta4l` | deviceinfo, firmware import from the tablet's own partitions (FAT partitions read with mtools; speaker tuning mounted read-only from the vendor partition in `super`), ALSA UCM, wake-up source rule, PAM fix for the systemd user manager, sanitized battery capacity restore, Himax HX83102E and FocalTech FT8201 autoload (`gta4l-touch-modules.conf`) and calibration rules, zram swap at 150% of RAM, balanced power profile default, quiet runtime console (`loglevel=5`), zram-friendly sysctls, 32 MB runtime journal, UPower critical action `PowerOff`, `pipewire-pulse.socket` masked; lighter defaults (no accessibility bus, KWallet or X11 tray bridges, 64 MB persistent journal, Wi-Fi power saving off, weekly TRIM). |
 | `device-samsung-gta4l-sensors` | Accelerometer, light sensor and compass through the ADSP (hexagonrpcd + libssc + iio-sensor-proxy). |
 | `hexagonrpcd-gta4l` | hexagonrpcd with one patch: it also serves `sns_reg_version` next to the sensor registry. |
@@ -126,6 +127,46 @@ calibration matrix to the Himax and FocalTech touchscreens. The FocalTech and
 Himax touch drivers take `panel=<name>` as a module parameter; the Novatek
 driver selects its firmware from the boot args only.
 
+## Cameras
+
+Both cameras work through the Qualcomm CAMSS/CCI pipeline and mainline
+sensors (drivers are modules, loaded automatically by udev):
+
+- **Rear:** Hynix Hi-846 at CCI master 0 address `0x20` on CSIPHY1
+  (4 lanes, MCLK0 gpio20 at 25 MHz, reset gpio18, shutdown gpio28).
+  Mode up to 1632x1224 RAW10 (`SGBRG10_1X10`). (Some Tab A7 batches use a
+  Samsung S5K4H7 instead; its driver is included in the kernel, but this
+  unit's hardware is a Hi-846 and the DT node is for it.)
+- **Front:** Hynix Hi-556 at CCI master 0 address `0x28` on CSIPHY2
+  (2 lanes, MCLK1 gpio21 at 19.2 MHz, reset gpio19, module enable gpio66),
+  2592x1944 RAW10 (`SGRBG10_1X10`).
+
+The camera rails (vio gpio83, vana gpio26, vdig gpio93) are fixed
+regulators switched by GPIO. CAMSS exposes 8 video nodes (`/dev/video0`-`7`)
+and 12 subdevs behind `/dev/media0`; the CCI driver creates `/dev/i2c-0`.
+
+**Using the cameras:** [libcamera](https://libcamera.org) 0.8 sees both
+cameras through its simple pipeline handler and software ISP:
+
+```sh
+sudo apk add libcamera-tools      # installs `cam`
+cam -l                            # 1: Internal back camera, 2: 'hi556'
+cam -c1 --capture=3 --file=/tmp/rear.ppm
+cam -c2 --stream=width=1296,height=972,role=still --capture=20 --file=/tmp/front.ppm
+```
+
+For a camera application, install [Megapixels](https://gitlab.com/postmarketOS/megapixels)
+with `apk add megapixels`. The first frames are
+dark while the software ISP's auto-exposure ramps up, so capture a few
+frames to get a properly exposed picture (`--capture=20`). The front sensor
+is 5 MP, but the 32 MB CMA heap limits the software ISP output: request at
+most 1296x972 for the front with `cam` (2584x1944 overflows the heap).
+Libcamera has no tuning file for either sensor yet, so colour is uncalibrated
+and the images look dark/green; RAW capture at full resolution works with
+`v4l2-ctl`/`media-ctl`. There is no autofocus support: the rear DW9714 VCM
+is not wired up (fixed focus). The front and rear sensors share the CCI
+master 0 bus.
+
 ## Status
 
 Working: display, touch (NT36523 lide-hsd and Himax HX83102E inx-fhd), Wi-Fi,
@@ -134,7 +175,9 @@ Turnip), battery, charging (the PMI632 charger watchdog is kept by the kernel),
 offline charging (in U-Boot, with the percentage), Bluetooth RFCOMM/BNEP, sleep
 (s2idle), accelerometer/light/compass, zram swap (150% of RAM), Venus video
 decoding (1080p H.264 about 57-97 fps, HEVC about 64 fps, the same frames as
-software decoding), USB OTG at 1.5 A, Ethernet over USB, U-Boot.
+software decoding), USB OTG at 1.5 A, Ethernet over USB, U-Boot, cameras
+(rear Hi-846 at 1632x1224, front Hi-556 at 1296x972 through libcamera and
+the software ISP).
 
 Both KDE Plasma Desktop and Phosh images are provided. The Phosh image is
 switched from `plasmalogin` to `greetd` + `greetd-phrog`, has the KDE apps
@@ -159,6 +202,13 @@ Known problems:
   image to pick up the driver changes.
 - The sensor configuration and registry come from a Galaxy Tab A7; other
   units may need their own calibration.
+- Cameras: no autofocus (the rear DW9714 VCM is not wired up), no libcamera
+  tuning file (generic uncalibrated software ISP; colours may look off), and
+  the front sensor's full 2592x1944 resolution does not fit the 32 MB CMA
+  heap with the software ISP — use 1296x972 or smaller with `cam`. The rear
+  sensor module varies by manufacturing batch: this unit has a Hynix Hi-846;
+  the S5K4H7 driver is included for units that use the Samsung sensor but the
+  DT node must be changed for them (address 0x10, MCLK0 19.2 MHz).
 
 | Feature | Status | Notes |
 |---|:---:|---|
@@ -187,7 +237,7 @@ Known problems:
 | USB OTG while charging | ❌ | No USB PD on the PMI632 |
 | Hardware video decode | ⚠️ | H.264, HEVC; VP9 off (firmware crash) |
 | Hardware video encode | ❌ | Samsung firmware 6.0.49 is too old |
-| Camera | ❌ | No driver |
+| Camera | ✅ | Rear Hynix Hi-846 (1632x1224) and front Hynix Hi-556 (1296x972 via libcamera soft ISP; sensor 2592x1944) through CAMSS/CCI; see Cameras |
 | GPS | ❌ | No position (NMEA times out) |
 | Mobile data / calls | — | SM-T500 is Wi-Fi only; SM-T505 untested |
 | `cache` partition | — | Not needed |
